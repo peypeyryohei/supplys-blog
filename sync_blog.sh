@@ -1,8 +1,9 @@
 #!/bin/bash
 # ============================================================
 # sync_blog.sh
-# Obsidianの02_Output/blog/ → Quartz content/ へ同期して
-# GitHubにpushするスクリプト
+# Obsidianの02_Output/blog/    → content/posts/
+# Obsidianの02_Output/column/  → content/column/
+# に同期してGitHubにpushするスクリプト
 #
 # 使い方:
 #   ./sync_blog.sh              # 同期してpush
@@ -13,8 +14,10 @@ set -e
 
 # ---- 設定 ----
 OBSIDIAN_BLOG_DIR="/Users/ryohei/Documents/Obsidian_pey/02_Output/blog"
+OBSIDIAN_COLUMN_DIR="/Users/ryohei/Documents/Obsidian_pey/02_Output/column"
 QUARTZ_DIR="$(cd "$(dirname "$0")" && pwd)"
-QUARTZ_CONTENT_DIR="${QUARTZ_DIR}/content"
+QUARTZ_POSTS_DIR="${QUARTZ_DIR}/content/posts"
+QUARTZ_COLUMN_DIR="${QUARTZ_DIR}/content/column"
 DRY_RUN=false
 
 # ---- 引数処理 ----
@@ -26,68 +29,83 @@ fi
 echo "=============================="
 echo "  Obsidian → ブログ 同期開始"
 echo "=============================="
-echo "元フォルダ : $OBSIDIAN_BLOG_DIR"
-echo "先フォルダ : $QUARTZ_CONTENT_DIR"
-echo ""
 
-# ---- 元フォルダの存在確認 ----
-if [[ ! -d "$OBSIDIAN_BLOG_DIR" ]]; then
-  echo "エラー: Obsidianのblogフォルダが見つかりません"
-  echo "  → $OBSIDIAN_BLOG_DIR"
-  exit 1
-fi
-
-# ---- MDファイルの件数確認 ----
-FILE_COUNT=$(find "$OBSIDIAN_BLOG_DIR" -name "*.md" | wc -l | tr -d ' ')
-echo "公開対象のMarkdownファイル: ${FILE_COUNT}件"
-
-if [[ "$FILE_COUNT" -eq 0 ]]; then
-  echo "公開するファイルがありません。02_Output/blog/ にノートを置いてください。"
-  exit 0
-fi
-
-# ---- index.md以外のcontentをいったんクリア ----
+# ---- フォルダ準備 ----
 if [[ "$DRY_RUN" == false ]]; then
-  find "$QUARTZ_CONTENT_DIR" -name "*.md" ! -name "index.md" -delete
+  mkdir -p "$QUARTZ_POSTS_DIR"
+  mkdir -p "$QUARTZ_COLUMN_DIR"
 fi
 
-# ---- ファイルコピー（draft: trueのものは除外）----
-COPIED=0
-SKIPPED=0
+# ---- 同期関数 ----
+sync_folder() {
+  local SRC_DIR="$1"
+  local DST_DIR="$2"
+  local LABEL="$3"
 
-while IFS= read -r -d '' file; do
-  filename=$(basename "$file")
+  echo ""
+  echo "【${LABEL}】"
+  echo "  元: $SRC_DIR"
+  echo "  先: $DST_DIR"
 
-  # draft: true が含まれているファイルはスキップ
-  if grep -q "^draft: true" "$file" 2>/dev/null; then
-    echo "  スキップ(下書き): $filename"
-    SKIPPED=$((SKIPPED + 1))
-    continue
+  if [[ ! -d "$SRC_DIR" ]]; then
+    echo "  フォルダなし → スキップ"
+    return
   fi
 
-  # publish: false が含まれているファイルはスキップ
-  if grep -q "^publish: false" "$file" 2>/dev/null; then
-    echo "  スキップ(非公開): $filename"
-    SKIPPED=$((SKIPPED + 1))
-    continue
+  local FILE_COUNT
+  FILE_COUNT=$(find "$SRC_DIR" -maxdepth 1 -name "*.md" | wc -l | tr -d ' ')
+  echo "  対象ファイル: ${FILE_COUNT}件"
+
+  if [[ "$FILE_COUNT" -eq 0 ]]; then
+    echo "  記事なし"
+    return
   fi
 
-  echo "  コピー: $filename"
+  # 既存ファイルをクリア
   if [[ "$DRY_RUN" == false ]]; then
-    cp "$file" "$QUARTZ_CONTENT_DIR/$filename"
+    find "$DST_DIR" -name "*.md" -delete
   fi
-  COPIED=$((COPIED + 1))
 
-done < <(find "$OBSIDIAN_BLOG_DIR" -name "*.md" -print0)
+  local COPIED=0
+  local SKIPPED=0
 
-echo ""
-echo "コピー完了: ${COPIED}件 / スキップ: ${SKIPPED}件"
+  while IFS= read -r -d '' file; do
+    local filename
+    filename=$(basename "$file")
+
+    # draft: true はスキップ
+    if grep -q "^draft: true" "$file" 2>/dev/null; then
+      echo "  スキップ(下書き): $filename"
+      SKIPPED=$((SKIPPED + 1))
+      continue
+    fi
+
+    # publish: false はスキップ
+    if grep -q "^publish: false" "$file" 2>/dev/null; then
+      echo "  スキップ(非公開): $filename"
+      SKIPPED=$((SKIPPED + 1))
+      continue
+    fi
+
+    echo "  コピー: $filename"
+    if [[ "$DRY_RUN" == false ]]; then
+      cp "$file" "$DST_DIR/$filename"
+    fi
+    COPIED=$((COPIED + 1))
+
+  done < <(find "$SRC_DIR" -maxdepth 1 -name "*.md" -print0)
+
+  echo "  完了: ${COPIED}件コピー / ${SKIPPED}件スキップ"
+}
+
+# ---- 同期実行 ----
+sync_folder "$OBSIDIAN_BLOG_DIR"   "$QUARTZ_POSTS_DIR"  "ブログ記事"
+sync_folder "$OBSIDIAN_COLUMN_DIR" "$QUARTZ_COLUMN_DIR" "コラム記事"
 
 # ---- Gitにコミット＆push ----
 if [[ "$DRY_RUN" == false ]]; then
   cd "$QUARTZ_DIR"
 
-  # 変更がなければ終了
   if git diff --quiet && git diff --cached --quiet; then
     echo ""
     echo "変更なし。pushをスキップします。"
