@@ -13,7 +13,7 @@
 
 | 項目 | 内容 |
 |------|------|
-| バックエンドURL | `https://noah.supplys-llc.com` |
+| バックエンドURL | `https://supplys-llc.com` |
 | コラム取得API | `GET /api/corporate/articles` |
 | ブログ取得API | `GET /api/corporate/blog` （推定） |
 | 記事データ構造 | `id`, `title`, `content`, `tags[]`, `createdAt` |
@@ -30,7 +30,7 @@ Obsidianで書いたMarkdownファイルをスクリプトから自動投稿で�
 ### 1. コラム記事投稿
 
 ```
-POST https://noah.supplys-llc.com/api/corporate/articles
+POST https://supplys-llc.com/api/corporate/articles
 ```
 
 #### リクエストヘッダー
@@ -65,7 +65,7 @@ Authorization: Bearer {API_KEY}
 ### 2. ブログ記事投稿
 
 ```
-POST https://noah.supplys-llc.com/api/corporate/blog
+POST https://supplys-llc.com/api/corporate/blog
 ```
 
 リクエスト・レスポンス形式はコラムと同じ。
